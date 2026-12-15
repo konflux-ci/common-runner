@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 *Nothing yet*.
 
+## 6.0.0
+
+Date: 2026-12-15
+
+### Installed Software
+
+- BREAKING: `retry` 1.0.1 => 2.0.0
+
+`retry` now computes backoff delays with Bash integer arithmetic instead
+of "bc". It now works on hosts without "bc" installed, such as the remote
+build VMs used by build-vm-image, where a missing "bc" silently removed
+all backoff and fired every retry attempt at once.
+`RETRY_BASE_DELAY`, `RETRY_FACTOR` and `RETRY_MAX_TRIES` must now be
+non-negative integers; fractional delays are no longer supported.
+(https://redhat.atlassian.net/browse/KONFLUX-16521)
+
 ## 5.0.0
 
 Date: 2026-12-10

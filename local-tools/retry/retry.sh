@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -o errexit -o nounset -o pipefail
 
-VERSION="1.0.1"
+VERSION="2.0.0"
 SCRIPT_NAME=$(basename "${BASH_SOURCE[0]}")
 
 # Configuration
@@ -31,10 +31,12 @@ With base=1, backoff_factor=2 and 10 total attempts, the wait sequence is:
 Configuration (environment variables):
 
     RETRY_BASE_DELAY=$RETRY_BASE_DELAY
-        The base of the backoff sequence (see the formula above)
+        The base of the backoff sequence (see the formula above), in whole
+        seconds. Must be a non-negative integer.
 
     RETRY_FACTOR=$RETRY_FACTOR
-        The backoff factor (see the formula above)
+        The backoff factor (see the formula above). Must be a non-negative
+        integer.
 
     RETRY_MAX_TRIES=$RETRY_MAX_TRIES
         The total number of attempts (including the initial one)
@@ -67,6 +69,14 @@ log() {
 retry() {
     local status
 
+    local var_name
+    for var_name in RETRY_BASE_DELAY RETRY_FACTOR RETRY_MAX_TRIES; do
+        if [[ ! "${!var_name}" =~ ^[0-9]+$ ]]; then
+            log "error: %s must be a non-negative integer, got '%s'" "$var_name" "${!var_name}"
+            return 1
+        fi
+    done
+
     local error_file
     error_file=$(mktemp --tmpdir 'retry.XXXXXX')
     trap 'rm "$error_file"' RETURN
@@ -78,9 +88,10 @@ retry() {
         local nth_retry=$((i - 1))
         local waittime
         if [[ $nth_retry -gt 0 ]]; then
-            # Bash doesn't natively support floating-point math, use 'bc'
-            waittime=$(bc -l <<< "$RETRY_BASE_DELAY * $RETRY_FACTOR ^ ($nth_retry - 1)")
-            log "waiting for %g seconds before attempt %d..." "$waittime" "$i"
+            # Bash integer arithmetic. The "10#" prefix forces base 10 so
+            # that values like "08" are not treated as octal.
+            waittime=$((10#$RETRY_BASE_DELAY * 10#$RETRY_FACTOR ** (nth_retry - 1)))
+            log "waiting for %d seconds before attempt %d..." "$waittime" "$i"
             sleep "$waittime"
         fi
 
@@ -122,12 +133,10 @@ retry() {
 }
 
 check_dependencies() {
-    for cmd in bc grep; do
-        if ! command -v "$cmd" >/dev/null; then
-            log "error: missing '%s' executable" "$cmd"
-            return 1
-        fi
-    done
+    if ! command -v grep >/dev/null; then
+        log "error: missing 'grep' executable"
+        return 1
+    fi
 }
 
 case ${1:-'--help'} in

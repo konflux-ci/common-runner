@@ -15,7 +15,7 @@ def run_retry(
     *args: str | os.PathLike[str], env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
     """Run the retry script with the specfied arguments and environment variables."""
-    default_env = {"RETRY_BASE_DELAY": "0.001", "RETRY_MAX_TRIES": "3"}
+    default_env = {"RETRY_BASE_DELAY": "0", "RETRY_MAX_TRIES": "3"}
     if env:
         default_env.update(env)
 
@@ -84,28 +84,26 @@ def test_exponential_backoff_timing(tmp_path: Path) -> None:
     state_file = tmp_path / "state"
 
     start_time = time.time()
-    # Command will fail 4 times, then succeed on attempt 5
-    # With RETRY_BASE_DELAY=0.001, RETRY_FACTOR=2:
-    # Wait times: 0.001, 0.002, 0.004, 0.008 = 0.015 seconds total
+    # Command will fail 2 times, then succeed on attempt 3
+    # With RETRY_BASE_DELAY=1, RETRY_FACTOR=2:
+    # Wait times before attempts 2 and 3: 1, 2 = 3 seconds total
     proc = run_retry(
         "bash",
         HELPER_SCRIPT,
         "fail_then_succeed",
-        "4",
+        "2",
         state_file,
-        env={"RETRY_MAX_TRIES": "5"},
+        env={"RETRY_BASE_DELAY": "1"},
     )
     elapsed_time = time.time() - start_time
 
     assert proc.returncode == 0
-    # Should take at least 0.015 seconds for the waits
-    assert elapsed_time >= 0.015
+    # Should take at least 3 seconds for the waits
+    assert elapsed_time >= 3
 
     # Verify exponential backoff sequence in stderr
-    assert "[retry] waiting for 0.001 seconds before attempt 2" in proc.stderr
-    assert "[retry] waiting for 0.002 seconds before attempt 3" in proc.stderr
-    assert "[retry] waiting for 0.004 seconds before attempt 4" in proc.stderr
-    assert "[retry] waiting for 0.008 seconds before attempt 5" in proc.stderr
+    assert "[retry] waiting for 1 seconds before attempt 2" in proc.stderr
+    assert "[retry] waiting for 2 seconds before attempt 3" in proc.stderr
 
 
 def test_stop_on_exit_code() -> None:
@@ -173,22 +171,23 @@ def test_stop_if_stderr_matches_case_insensitive() -> None:
 def test_custom_retry_parameters(tmp_path: Path) -> None:
     state_file = tmp_path / "state"
 
-    # Test with custom RETRY_MAX_TRIES and RETRY_BASE_DELAY
+    # Test with custom RETRY_BASE_DELAY and RETRY_FACTOR
     proc = run_retry(
         "bash",
         HELPER_SCRIPT,
         "fail_then_succeed",
-        "3",
+        "2",
         state_file,
-        env={"RETRY_MAX_TRIES": "4", "RETRY_BASE_DELAY": "0.005", "RETRY_FACTOR": "2"},
+        env={"RETRY_BASE_DELAY": "1", "RETRY_FACTOR": "3"},
     )
     assert proc.returncode == 0
-    # Should execute 4 times total
-    assert proc.stderr.count("[retry] executing:") == 4
-    # Should wait 3 times
-    assert proc.stderr.count("[retry] waiting for") == 3
-    # Verify first wait time with custom base
-    assert "[retry] waiting for 0.005 seconds before attempt 2" in proc.stderr
+    # Should execute 3 times total
+    assert proc.stderr.count("[retry] executing:") == 3
+    # Should wait 2 times
+    assert proc.stderr.count("[retry] waiting for") == 2
+    # Verify wait times with custom base and factor: 1, 3
+    assert "[retry] waiting for 1 seconds before attempt 2" in proc.stderr
+    assert "[retry] waiting for 3 seconds before attempt 3" in proc.stderr
 
 
 def test_retries_continue_when_exit_code_not_in_stop_list(tmp_path: Path) -> None:
@@ -224,3 +223,48 @@ def test_retries_continue_when_stderr_does_not_match(tmp_path: Path) -> None:
     assert proc.returncode == 0
     # Should retry and eventually succeed
     assert proc.stderr.count("[retry] executing:") == 3
+
+
+def test_fractional_base_delay_fails_loudly() -> None:
+    proc = run_retry("bash", HELPER_SCRIPT, "succeed", env={"RETRY_BASE_DELAY": "0.5"})
+    assert proc.returncode == 1
+    assert "RETRY_BASE_DELAY must be a non-negative integer, got '0.5'" in proc.stderr
+    # The command must not run
+    assert proc.stderr.count("[retry] executing:") == 0
+
+
+def test_non_numeric_factor_fails_loudly() -> None:
+    proc = run_retry("bash", HELPER_SCRIPT, "succeed", env={"RETRY_FACTOR": "two"})
+    assert proc.returncode == 1
+    assert "RETRY_FACTOR must be a non-negative integer, got 'two'" in proc.stderr
+    assert proc.stderr.count("[retry] executing:") == 0
+
+
+def test_backoff_works_without_bc(tmp_path: Path) -> None:
+    # KONFLUX-16521: build-vm-image embeds the retry function in scripts
+    # that run on hosts without "bc" installed, where the old "bc"-based
+    # delay calculation silently collapsed all backoff to zero. Stub out
+    # "bc" so that any attempt to invoke it is recorded.
+    stub = tmp_path / "bc"
+    marker = tmp_path / "bc-invoked"
+    stub.write_text(f"#!/bin/sh\ntouch {marker}\nexit 1\n")
+    stub.chmod(0o755)
+    state_file = tmp_path / "state"
+
+    proc = run_retry(
+        "bash",
+        HELPER_SCRIPT,
+        "fail_then_succeed",
+        "2",
+        state_file,
+        env={
+            "PATH": f"{tmp_path}:{os.environ.get('PATH', '')}",
+            "RETRY_BASE_DELAY": "1",
+        },
+    )
+    assert proc.returncode == 0
+    # Backoff must still be computed and logged
+    assert "[retry] waiting for 1 seconds before attempt 2" in proc.stderr
+    assert "[retry] waiting for 2 seconds before attempt 3" in proc.stderr
+    # The "bc" stub must never have been invoked
+    assert not marker.exists()
