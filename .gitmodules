@@ -7,4 +7,4 @@
 [submodule "deps/go-submodules/oc"]
 	path = deps/go-submodules/oc
 	url = https://github.com/openshift/oc.git
-	branch = openshift-clients-4.22.0-202605222050
+	branch = openshift-clients-5.0.0-202610271435
