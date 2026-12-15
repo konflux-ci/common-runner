@@ -3,7 +3,7 @@
 	url = https://github.com/kubernetes/kubernetes.git
 	# https://docs.renovatebot.com/modules/manager/git-submodules/#updating-to-specific-tag-values
 	# Note: breaks 'git submodule update --remote'. See the doc ^
-	branch = v1.37.3
+	branch = v1.37.4
 [submodule "deps/go-submodules/oc"]
 	path = deps/go-submodules/oc
 	url = https://github.com/openshift/oc.git

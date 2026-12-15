@@ -10,5 +10,5 @@
 # (else the resolved requirements.txt would never get updated).
 
 awscli==1.46.3
-huggingface-hub==2.5.0
+huggingface-hub==2.7.0
 olot==1.2.2
