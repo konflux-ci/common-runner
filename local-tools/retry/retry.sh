@@ -69,13 +69,18 @@ log() {
 retry() {
     local status
 
-    local var_name
-    for var_name in RETRY_BASE_DELAY RETRY_FACTOR RETRY_MAX_TRIES; do
-        if [[ ! "${!var_name}" =~ ^[0-9]+$ ]]; then
-            log "error: %s must be a non-negative integer, got '%s'" "$var_name" "${!var_name}"
-            return 1
-        fi
-    done
+    if [[ ! "$RETRY_BASE_DELAY" =~ ^[0-9]+$ ]]; then
+        log "error: RETRY_BASE_DELAY must be a non-negative integer, got '%s'" "$RETRY_BASE_DELAY"
+        return 1
+    fi
+    if [[ ! "$RETRY_FACTOR" =~ ^[0-9]+$ ]]; then
+        log "error: RETRY_FACTOR must be a non-negative integer, got '%s'" "$RETRY_FACTOR"
+        return 1
+    fi
+    if [[ ! "$RETRY_MAX_TRIES" =~ ^[0-9]+$ ]]; then
+        log "error: RETRY_MAX_TRIES must be a non-negative integer, got '%s'" "$RETRY_MAX_TRIES"
+        return 1
+    fi
 
     local error_file
     error_file=$(mktemp --tmpdir 'retry.XXXXXX')
@@ -88,9 +93,7 @@ retry() {
         local nth_retry=$((i - 1))
         local waittime
         if [[ $nth_retry -gt 0 ]]; then
-            # Bash integer arithmetic. The "10#" prefix forces base 10 so
-            # that values like "08" are not treated as octal.
-            waittime=$((10#$RETRY_BASE_DELAY * 10#$RETRY_FACTOR ** (nth_retry - 1)))
+            waittime=$((RETRY_BASE_DELAY * RETRY_FACTOR ** (nth_retry - 1)))
             log "waiting for %d seconds before attempt %d..." "$waittime" "$i"
             sleep "$waittime"
         fi
