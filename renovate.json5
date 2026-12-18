@@ -4,26 +4,12 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended",
-    "helpers:pinGitHubActionDigestsToSemver",
-    ":dependencyDashboard"
+    "github>konflux-ci/build-renovate-presets//default.jsonc"
   ],
   "schedule": [
     "* * 1,15 * *"
   ],
   "prHourlyLimit": 0,
-  "vulnerabilityAlerts": {
-    "enabled": true,
-    "groupName": "security updates ({{manager}})",
-    "packageRules": [
-      {
-        "matchUpdateTypes": [
-          "major"
-        ],
-        "additionalBranchPrefix": "major-"
-      }
-    ]
-  },
   "gitIgnoredAuthors": [
     "github-actions[bot]@users.noreply.github.com",
     "autogenerator[bot]@noreply.konflux-ci.dev"
@@ -202,16 +188,6 @@
       }
     ]
   },
-  "github-actions": {
-    "packageRules": [
-      {
-        "matchManagers": [
-          "github-actions"
-        ],
-        "groupName": "GitHub Actions"
-      }
-    ]
-  },
   "customManagers": [
     {
       "customType": "regex",
@@ -227,12 +203,6 @@
   ],
   "packageRules": [
     {
-      "matchDatasources": [
-        "pypi"
-      ],
-      "groupName": "Python dependencies"
-    },
-    {
       "matchManagers": [
         "custom.regex"
       ],
@@ -240,15 +210,6 @@
         "**/rpms.in.yaml"
       ],
       "groupName": "Base images"
-    },
-    {
-      "matchPackageNames": [
-        "registry.access.redhat.com/ubi10/go-toolset"
-      ],
-      "allowedVersions": "< 2.0"
     }
-  ],
-  "postUpdateOptions": [
-    "gomodTidy"
   ]
 }

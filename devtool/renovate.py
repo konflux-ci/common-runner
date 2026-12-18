@@ -30,21 +30,10 @@ def renovate_json(go_packages: list[GoPackage]) -> dict[str, Any]:
 
     return {
         "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-        "extends": [
-            "config:recommended",
-            "helpers:pinGitHubActionDigestsToSemver",
-            ":dependencyDashboard",
-        ],
+        "extends": ["github>konflux-ci/build-renovate-presets//default.jsonc"],
         # Run bi-weekly on the 1st and 15th of each month
         "schedule": ["* * 1,15 * *"],
         "prHourlyLimit": 0,  # unlimited
-        "vulnerabilityAlerts": {
-            "enabled": True,
-            "groupName": "security updates ({{manager}})",
-            "packageRules": [
-                {"matchUpdateTypes": ["major"], "additionalBranchPrefix": "major-"},
-            ],
-        },
         "gitIgnoredAuthors": [
             "github-actions[bot]@users.noreply.github.com",
             "autogenerator[bot]@noreply.konflux-ci.dev",
@@ -101,14 +90,6 @@ def renovate_json(go_packages: list[GoPackage]) -> dict[str, Any]:
                 },
             ]
         },
-        "github-actions": {
-            "packageRules": [
-                {
-                    "matchManagers": ["github-actions"],
-                    "groupName": "GitHub Actions",
-                },
-            ]
-        },
         "customManagers": [
             {
                 "customType": "regex",
@@ -125,13 +106,6 @@ def renovate_json(go_packages: list[GoPackage]) -> dict[str, Any]:
         # Otherwise, there's a high risk that MintMaker's default configuration
         # will override your custom configuration :(
         "packageRules": [
-            # At the time of writing this comment, Renovate has 11 different Python managers
-            # and it's not easy to find out which ones you need. Leave this rule in the top-level
-            # packageRules and let's hope MintMaker doesn't break it for us.
-            {
-                "matchDatasources": ["pypi"],
-                "groupName": "Python dependencies",
-            },
             {
                 "matchManagers": ["custom.regex"],
                 "matchFileNames": ["**/rpms.in.yaml"],
@@ -139,13 +113,5 @@ def renovate_json(go_packages: list[GoPackage]) -> dict[str, Any]:
                 # update them in the same PR that updates base images.
                 "groupName": "Base images",
             },
-            {
-                # Follow Golang version tags (1.x), not RHEL version tags (10.x)
-                "matchPackageNames": ["registry.access.redhat.com/ubi10/go-toolset"],
-                "allowedVersions": "< 2.0",
-            },
         ],
-        # Run `go mod tidy` to update the dependencies of our direct dependencies
-        # **when necessary** (according to Go's Minimal Version Selection).
-        "postUpdateOptions": ["gomodTidy"],
     }
